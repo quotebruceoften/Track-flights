@@ -9,7 +9,7 @@ Tracks return flight prices from **Windhoek (WDH)** to the January 2027 destinat
 | MLE | Malé, Maldives |
 | SEZ | Mahé, Seychelles |
 | HKT | Phuket, Thailand |
-| SGN | Ho Chi Minh City, Vietnam |
+| HAN,SGN | Vietnam: Hanoi or Ho Chi Minh City, whichever is cheaper |
 | TNR | Antananarivo, Madagascar |
 
 **👉 Latest prices: [REPORT.md](REPORT.md)** (cheapest first, per person and for a group of 6)
@@ -52,7 +52,7 @@ To get emails only when a price drops, set `"email_mode": "drops"` in `config.js
 Edit `config.json`:
 
 - `depart_date` / `return_date`: trip dates (YYYY-MM-DD). Changing them starts a fresh price history for the new dates.
-- `destinations`: add or remove airports (IATA codes).
+- `destinations`: add or remove airports (IATA codes). Several airports in one code, like `HAN,SGN`, count as one search and return the cheapest.
 - `group_size`: how many people the group total is worked out for.
 - `alert_drop_percent`: how big a drop triggers an alert.
 - `email_mode`: `daily` (default), `drops` or `off`.

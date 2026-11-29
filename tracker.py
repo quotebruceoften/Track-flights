@@ -83,13 +83,17 @@ def fetch_serpapi(cfg, dest, api_key):
 
     cheapest = min(options, key=lambda o: o["price"])
     legs = cheapest.get("flights") or []
-    airlines = sorted({leg.get("airline", "?") for leg in legs})
+    airlines = " / ".join(sorted({leg.get("airline", "?") for leg in legs}))
+    if "," in dest["code"] and legs:   # several airports searched: say which one won
+        arrived = (legs[-1].get("arrival_airport") or {}).get("id")
+        if arrived:
+            airlines += f" (to {arrived})"
     insights = data.get("price_insights") or {}
     typical = insights.get("typical_price_range") or [None, None]
 
     return {
         "price": round(cheapest["price"]),
-        "airlines": " / ".join(airlines),
+        "airlines": airlines,
         "stops": max(len(legs) - 1, 0),
         "duration_min": cheapest.get("total_duration", ""),
         "typical_low": typical[0] if len(typical) > 0 else "",
