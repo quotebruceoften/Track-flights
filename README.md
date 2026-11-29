@@ -60,7 +60,9 @@ Only flights that fit `preferences` in `config.json` are counted. The tracker re
 | `avoid_overnight_layovers` | `false` | `true` skips flights with a layover through the night |
 | `max_total_hours` | `30` | Longest door-to-door travel time |
 
-Remove a setting to stop filtering on it. The report and emails show each flight's departure and arrival times, every layover with its length, and how many of Google's options matched.
+Remove a setting to stop filtering on it.
+
+To see every flight and why each one passes or fails, open **Actions → Track flight prices → Run workflow** and type destination codes (e.g. `ZNZ;CMB`, or `all`) in the explain box. Explain runs don't save anything or send email. The report and emails show each flight's departure and arrival times, every layover with its length, and how many of Google's options matched.
 
 Times and layovers are for the **outbound** flight. The return leg would need an extra search per destination, which doesn't fit SerpApi's free plan.
 

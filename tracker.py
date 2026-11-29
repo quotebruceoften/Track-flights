@@ -46,10 +46,6 @@ CSV_FIELDS = [
 # Fetching
 # --------------------------------------------------------------------------- #
 
-def hhmm_to_hour(value):
-    return int(str(value).split(":")[0])
-
-
 def clock(timestamp):
     """'2027-01-05 06:30' -> '06:30'."""
     return str(timestamp or "").split(" ")[-1]
@@ -125,21 +121,8 @@ def fetch_serpapi(cfg, dest, api_key, explain=False):
         "gl": "na",
         "api_key": api_key,
     }
-    # Let Google filter first, so the cheapest *matching* flights come back.
-    # (In explain mode, skip this so we can see what the filters throw away.)
-    if explain:
-        pass
-    elif "max_stops" in pref:
-        params["stops"] = {0: 1, 1: 2, 2: 3}.get(pref["max_stops"], 0)   # SerpApi codes
-    if not explain and (pref.get("earliest_departure") or pref.get("latest_departure")):
-        lo = hhmm_to_hour(pref.get("earliest_departure", "00:00"))
-        hi = hhmm_to_hour(pref.get("latest_departure", "23:59"))
-        params["outbound_times"] = f"{lo},{hi}"
-    if not explain and (pref.get("min_layover_minutes") or pref.get("max_layover_minutes")):
-        params["layover_duration"] = (f"{pref.get('min_layover_minutes', 0)},"
-                                      f"{pref.get('max_layover_minutes', 1440)}")
-    if not explain and pref.get("max_total_hours"):
-        params["max_duration"] = int(pref["max_total_hours"] * 60)
+    # Filtering happens below, on our side. Google's own filter parameters were
+    # tested and dropped good matches, so we fetch every option and check each one.
 
     url = "https://serpapi.com/search.json?" + urllib.parse.urlencode(params)
     try:
@@ -164,7 +147,7 @@ def fetch_serpapi(cfg, dest, api_key, explain=False):
     options = [o for o in options if isinstance(o.get("price"), (int, float))]
     if explain:
         cur = cfg.get("display_currency", cfg["currency"])
-        print(f"\n=== {dest['name']} ({dest['code']}): {len(options)} options, no filters ===")
+        print(f"\n=== {dest['name']} ({dest['code']}): {len(options)} options ===")
         for o in sorted(options, key=lambda o: o["price"]):
             info = describe_option(o)
             why = rejection(pref, info)
@@ -173,7 +156,7 @@ def fetch_serpapi(cfg, dest, api_key, explain=False):
                   f"{times(info)}  {hours(info['duration'])}  {info['layovers']}  [{airlines}]")
         return None
 
-    # Double-check every option ourselves in case Google's filters were loose.
+    # Keep only the options that fit the preferences.
     matching = [(o, info) for o in options if passes(pref, info := describe_option(o))]
     if not matching:
         return None
