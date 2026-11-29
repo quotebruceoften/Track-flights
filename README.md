@@ -47,6 +47,23 @@ To get emails only when a price drops, set `"email_mode": "drops"` in `config.js
 2. Send your new bot any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the `chat.id` number.
 3. Add two more repo secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 
+## Flight preferences
+
+Only flights that fit `preferences` in `config.json` are counted. The tracker reports the cheapest flight that matches them, not just the cheapest overall.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `max_stops` | `2` | 0 = direct only, 1 = up to one stop, 2 = up to two stops |
+| `earliest_departure` / `latest_departure` | `06:00` / `23:00` | Window for leaving Windhoek (local time) |
+| `min_layover_minutes` | `75` | Shortest connection allowed, so bags and people make it |
+| `max_layover_minutes` | `480` | Longest wait allowed at any airport (8h) |
+| `avoid_overnight_layovers` | `false` | `true` skips flights with a layover through the night |
+| `max_total_hours` | `30` | Longest door-to-door travel time |
+
+Remove a setting to stop filtering on it. The report and emails show each flight's departure and arrival times, every layover with its length, and how many of Google's options matched.
+
+Times and layovers are for the **outbound** flight. The return leg would need an extra search per destination, which doesn't fit SerpApi's free plan.
+
 ## Changing what's tracked
 
 Edit `config.json`:

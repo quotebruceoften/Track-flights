@@ -37,6 +37,7 @@ REPORT_PATH = ROOT / "REPORT.md"
 CSV_FIELDS = [
     "checked_at", "destination", "name", "depart_date", "return_date",
     "currency", "price", "airlines", "stops", "duration_min",
+    "depart_time", "arrive_time", "layovers", "options_matching",
     "typical_low", "typical_high", "price_level",
 ]
 
@@ -45,8 +46,68 @@ CSV_FIELDS = [
 # Fetching
 # --------------------------------------------------------------------------- #
 
+def hhmm_to_hour(value):
+    return int(str(value).split(":")[0])
+
+
+def clock(timestamp):
+    """'2027-01-05 06:30' -> '06:30'."""
+    return str(timestamp or "").split(" ")[-1]
+
+
+def describe_option(option):
+    """Pull departure/arrival times and layovers out of one SerpApi flight option."""
+    legs = option.get("flights") or []
+    layovers = option.get("layovers") or []
+    first = legs[0] if legs else {}
+    last = legs[-1] if legs else {}
+    dep = (first.get("departure_airport") or {}).get("time", "")
+    arr = (last.get("arrival_airport") or {}).get("time", "")
+    lay_minutes = [l.get("duration") or 0 for l in layovers]
+    lay_text = ", ".join(
+        f"{l.get('id', '?')} {hours(l.get('duration'))}{' overnight' if l.get('overnight') else ''}"
+        for l in layovers
+    )
+    return {
+        "legs": legs,
+        "stops": max(len(legs) - 1, 0),
+        "depart_time": dep,
+        "arrive_time": arr,
+        "layovers": lay_text or "direct",
+        "lay_minutes": lay_minutes,
+        "overnight": any(l.get("overnight") for l in layovers),
+        "duration": option.get("total_duration") or 0,
+    }
+
+
+def passes(pref, info):
+    """True if a flight option fits the preferences in config.json."""
+    if info["stops"] > pref.get("max_stops", 9):
+        return False
+    if info["depart_time"]:
+        h, m = map(int, clock(info["depart_time"]).split(":"))
+        mins = h * 60 + m
+        lo = pref.get("earliest_departure")
+        hi = pref.get("latest_departure")
+        if lo and mins < int(lo[:2]) * 60 + int(lo[3:5]):
+            return False
+        if hi and mins > int(hi[:2]) * 60 + int(hi[3:5]):
+            return False
+    if info["lay_minutes"]:
+        if min(info["lay_minutes"]) < pref.get("min_layover_minutes", 0):
+            return False
+        if max(info["lay_minutes"]) > pref.get("max_layover_minutes", 10**6):
+            return False
+    if pref.get("avoid_overnight_layovers") and info["overnight"]:
+        return False
+    if pref.get("max_total_hours") and info["duration"] > pref["max_total_hours"] * 60:
+        return False
+    return True
+
+
 def fetch_serpapi(cfg, dest, api_key):
-    """Return the cheapest round-trip option for one destination, or None."""
+    """Return the cheapest round-trip option that fits the preferences, or None."""
+    pref = cfg.get("preferences", {})
     params = {
         "engine": "google_flights",
         "departure_id": cfg["origin"],
@@ -60,6 +121,19 @@ def fetch_serpapi(cfg, dest, api_key):
         "gl": "na",
         "api_key": api_key,
     }
+    # Let Google filter first, so the cheapest *matching* flights come back.
+    if "max_stops" in pref:
+        params["stops"] = {0: 1, 1: 2, 2: 3}.get(pref["max_stops"], 0)   # SerpApi codes
+    if pref.get("earliest_departure") or pref.get("latest_departure"):
+        lo = hhmm_to_hour(pref.get("earliest_departure", "00:00"))
+        hi = hhmm_to_hour(pref.get("latest_departure", "23:59"))
+        params["outbound_times"] = f"{lo},{hi}"
+    if pref.get("min_layover_minutes") or pref.get("max_layover_minutes"):
+        params["layover_duration"] = (f"{pref.get('min_layover_minutes', 0)},"
+                                      f"{pref.get('max_layover_minutes', 1440)}")
+    if pref.get("max_total_hours"):
+        params["max_duration"] = int(pref["max_total_hours"] * 60)
+
     url = "https://serpapi.com/search.json?" + urllib.parse.urlencode(params)
     try:
         with urllib.request.urlopen(url, timeout=60) as resp:
@@ -74,15 +148,20 @@ def fetch_serpapi(cfg, dest, api_key):
         raise RuntimeError(f"SerpApi {exc.code}: {body[:300]}") from None
 
     if "error" in data:
+        # Google returning nothing for strict filters is reported as an "error"
+        if "hasn't returned any results" in str(data["error"]):
+            return None
         raise RuntimeError(data["error"])
 
     options = (data.get("best_flights") or []) + (data.get("other_flights") or [])
     options = [o for o in options if isinstance(o.get("price"), (int, float))]
-    if not options:
+    # Double-check every option ourselves in case Google's filters were loose.
+    matching = [(o, info) for o in options if passes(pref, info := describe_option(o))]
+    if not matching:
         return None
 
-    cheapest = min(options, key=lambda o: o["price"])
-    legs = cheapest.get("flights") or []
+    cheapest, info = min(matching, key=lambda m: m[0]["price"])
+    legs = info["legs"]
     airlines = " / ".join(sorted({leg.get("airline", "?") for leg in legs}))
     if "," in dest["code"] and legs:   # several airports searched: say which one won
         arrived = (legs[-1].get("arrival_airport") or {}).get("id")
@@ -94,8 +173,12 @@ def fetch_serpapi(cfg, dest, api_key):
     return {
         "price": round(cheapest["price"]),
         "airlines": airlines,
-        "stops": max(len(legs) - 1, 0),
-        "duration_min": cheapest.get("total_duration", ""),
+        "stops": info["stops"],
+        "duration_min": info["duration"],
+        "depart_time": info["depart_time"],
+        "arrive_time": info["arrive_time"],
+        "layovers": info["layovers"],
+        "options_matching": f"{len(matching)}/{len(options)}",
         "typical_low": typical[0] if len(typical) > 0 else "",
         "typical_high": typical[1] if len(typical) > 1 else "",
         "price_level": insights.get("price_level", ""),
@@ -105,13 +188,18 @@ def fetch_serpapi(cfg, dest, api_key):
 def fetch_demo(cfg, dest):
     """Fake but plausible prices so the pipeline can be tested without a key."""
     base = {"CMB": 19000, "ZNZ": 11000, "MLE": 21000, "SEZ": 17000,
-            "HKT": 18500, "SGN": 20000, "TNR": 12500}.get(dest["code"], 15000)
+            "HKT": 18500, "HAN,SGN": 22000, "TNR": 12500}.get(dest["code"], 15000)
     price = round(base * random.uniform(0.9, 1.12))
+    dep_h = random.randint(6, 21)
     return {
         "price": price,
         "airlines": random.choice(["Ethiopian", "Qatar Airways", "Emirates", "Airlink / Kenya Airways"]),
         "stops": random.choice([1, 2]),
         "duration_min": random.randint(900, 1600),
+        "depart_time": f"{cfg['depart_date']} {dep_h:02d}:{random.choice(['05', '30', '45'])}",
+        "arrive_time": f"2027-01-06 {random.randint(5, 22):02d}:15",
+        "layovers": random.choice(["JNB 2h10, ADD 3h05", "DOH 4h40", "JNB 1h50, NBO 6h20 overnight"]),
+        "options_matching": f"{random.randint(5, 20)}/25",
         "typical_low": round(base * 0.85),
         "typical_high": round(base * 1.2),
         "price_level": random.choice(["low", "typical", "high"]),
@@ -131,9 +219,13 @@ def load_history():
 
 def append_rows(rows):
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    existing = load_history()
+    if existing and list(existing[0].keys()) != CSV_FIELDS:
+        rows = existing + rows          # columns changed: rewrite the file with the new header
+        DATA_PATH.unlink()
     new_file = not DATA_PATH.exists()
     with DATA_PATH.open("a", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS, restval="", extrasaction="ignore")
         if new_file:
             writer.writeheader()
         writer.writerows(rows)
@@ -196,6 +288,32 @@ def summarize(cfg, history):
     return out
 
 
+def times(row):
+    dep, arr = row.get("depart_time"), row.get("arrive_time")
+    if not dep:
+        return "–"
+    day_note = ""
+    if arr and arr.split(" ")[0] != dep.split(" ")[0]:
+        day_note = f" ({arr.split(' ')[0][5:]})"   # arrival date if it's a later day
+    return f"{clock(dep)} → {clock(arr)}{day_note}"
+
+
+def pref_summary(cfg):
+    p = cfg.get("preferences", {})
+    bits = []
+    if "max_stops" in p:
+        bits.append("direct only" if p["max_stops"] == 0 else f"max {p['max_stops']} stop(s)")
+    if p.get("earliest_departure") or p.get("latest_departure"):
+        bits.append(f"departing {p.get('earliest_departure', '00:00')}–{p.get('latest_departure', '23:59')}")
+    if p.get("min_layover_minutes") or p.get("max_layover_minutes"):
+        bits.append(f"layovers {hours(p.get('min_layover_minutes', 0))}–{hours(p.get('max_layover_minutes', 1440))}")
+    if p.get("avoid_overnight_layovers"):
+        bits.append("no overnight layovers")
+    if p.get("max_total_hours"):
+        bits.append(f"max {p['max_total_hours']}h door to door")
+    return ", ".join(bits) or "none"
+
+
 def build_report(cfg, history, now):
     cur = cfg.get("display_currency", cfg["currency"])
     group = cfg.get("group_size", 1)
@@ -207,23 +325,26 @@ def build_report(cfg, history, now):
         "",
         f"_Last checked: {now:%Y-%m-%d %H:%M} UTC_",
         "",
-        "| Destination | Now (pp) | Change | Lowest seen | Group total | Google says | Airlines | Stops | Time |",
-        "|---|---:|---:|---:|---:|---|---|---:|---:|",
+        "| Destination | Now (pp) | Change | Lowest seen | Group total | Departs → arrives | Stops & layovers | Total time | Airlines | Google says |",
+        "|---|---:|---:|---:|---:|---|---|---:|---|---|",
     ]
     for r in summarize(cfg, history):
         d, l = r["dest"], r["latest"]
         if not l:
-            lines.append(f"| {d['name']} | no data yet | | | | | | | |")
+            lines.append(f"| {d['name']} | no matching flights yet | | | | | | | | |")
             continue
         star = " ⭐" if r["is_low"] else ""
         lines.append(
             f"| {d['name']} ({d['code']}) | {money(cur, r['price'])}{star} | {r['change']} | "
-            f"{money(cur, r['lowest'])} | {money(cur, r['price'] * group)} | {r['level']} | "
-            f"{l['airlines']} | {l['stops']} | {hours(l['duration_min'])} |"
+            f"{money(cur, r['lowest'])} | {money(cur, r['price'] * group)} | {times(l)} | "
+            f"{l['stops']}: {l.get('layovers') or '–'} | {hours(l['duration_min'])} | "
+            f"{l['airlines']} | {r['level']} |"
         )
     lines += [
         "",
-        "⭐ = at or below the lowest price seen so far.",
+        "⭐ = at or below the lowest price seen so far. Times are the outbound flight (local time).",
+        "",
+        "Only flights matching your preferences count: " + pref_summary(cfg) + ".",
         "",
         "Prices come from Google Flights through SerpApi and can change by the time you book. "
         "Always confirm on the airline or booking site.",
@@ -262,7 +383,9 @@ def build_email(cfg, history, drops, now):
     for r in summary:
         star = " *lowest so far*" if r["is_low"] else ""
         text.append(f"{r['dest']['name']}: {money(cur, r['price'])} pp ({r['change']}), "
-                    f"group {money(cur, r['price'] * group)}, {r['latest']['airlines']}{star}")
+                    f"group {money(cur, r['price'] * group)}, {r['latest']['airlines']}{star}\n"
+                    f"    {times(r['latest'])}, {r['latest']['stops']} stop(s): "
+                    f"{r['latest'].get('layovers') or '–'}, {hours(r['latest']['duration_min'])} total")
     text += ["", "Prices can change before you book. Always confirm on the airline or booking site."]
 
     td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:{}"'
@@ -271,8 +394,9 @@ def build_email(cfg, history, drops, now):
         bg = ' style="background:#eaf7ea"' if r["is_low"] else ""
         rows_html.append(
             f"<tr{bg}><td {td.format('left')}><b>{escape(r['dest']['name'])}</b><br>"
-            f"<small>{escape(r['latest']['airlines'])} · {r['latest']['stops']} stop(s) · "
-            f"{hours(r['latest']['duration_min'])}</small></td>"
+            f"<small>{escape(r['latest']['airlines'])}<br>"
+            f"🛫 {escape(times(r['latest']))} · {hours(r['latest']['duration_min'])}<br>"
+            f"{r['latest']['stops']} stop(s): {escape(r['latest'].get('layovers') or '–')}</small></td>"
             f"<td {td.format('right')}><b>{money(cur, r['price'])}</b>{' ⭐' if r['is_low'] else ''}<br>"
             f"<small>{r['change']}</small></td>"
             f"<td {td.format('right')}>{money(cur, r['price'] * group)}<br>"
@@ -290,7 +414,8 @@ def build_email(cfg, history, drops, now):
 <table style="border-collapse:collapse;width:100%;font-size:14px">
 <tr><th {td.format('left')}>Destination</th><th {td.format('right')}>Per person</th>
 <th {td.format('right')}>Group of {group}</th></tr>{''.join(rows_html)}</table>
-<p style="color:#666;font-size:12px">⭐ = lowest seen so far. Checked {now:%Y-%m-%d %H:%M} UTC.
+<p style="color:#666;font-size:12px">⭐ = lowest seen so far. Times are the outbound flight.
+Filters: {escape(pref_summary(cfg))}. Checked {now:%Y-%m-%d %H:%M} UTC.
 Prices can change before you book, so always confirm on the airline or booking site.</p></div>"""
     return subject, "\n".join(text), html
 
@@ -374,7 +499,7 @@ def main():
             failures.append(f"{dest['code']}: {exc}")
             continue
         if not result:
-            failures.append(f"{dest['code']}: no flights returned")
+            failures.append(f"{dest['code']}: no flights match your preferences")
             continue
         row = {
             "checked_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),

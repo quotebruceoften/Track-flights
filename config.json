@@ -8,6 +8,15 @@
   "group_size": 6,
   "alert_drop_percent": 5,
   "email_mode": "daily",
+  "preferences": {
+    "max_stops": 2,
+    "earliest_departure": "06:00",
+    "latest_departure": "23:00",
+    "min_layover_minutes": 75,
+    "max_layover_minutes": 480,
+    "avoid_overnight_layovers": false,
+    "max_total_hours": 30
+  },
   "destinations": [
     {
       "code": "CMB",
