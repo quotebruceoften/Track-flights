@@ -5,6 +5,7 @@ Prices come from Google Flights via SerpApi (https://serpapi.com, free plan).
 Each run appends one row per destination to data/prices.csv, rewrites
 REPORT.md with the latest prices and trends, and optionally sends a Telegram
 message when a price drops.
+It can also email you a daily summary (or only price drops) through Gmail.
 
 Uses only the Python standard library.
 
@@ -18,10 +19,13 @@ import csv
 import json
 import os
 import random
+import smtplib
 import sys
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -148,6 +152,36 @@ def hours(minutes):
     return f"{m // 60}h{m % 60:02d}"
 
 
+def summarize(cfg, history):
+    """One summary dict per destination, cheapest first."""
+    out = []
+    for dest in cfg["destinations"]:
+        h = history_for(history, dest["code"], cfg)
+        if not h:
+            out.append({"dest": dest, "latest": None, "sort": float("inf")})
+            continue
+        latest = h[-1]
+        price = float(latest["price"])
+        lowest = min(float(r["price"]) for r in h)
+        diff = price - float(h[-2]["price"]) if len(h) > 1 else None
+        if diff is None:
+            change = "new"
+        elif diff:
+            change = f"{'🔻' if diff < 0 else '🔺'} {int(abs(diff)):,}"
+        else:
+            change = "–"
+        level = latest.get("price_level") or ""
+        if latest.get("typical_low") and latest.get("typical_high"):
+            level = f"{level} (usual {int(float(latest['typical_low'])):,}–{int(float(latest['typical_high'])):,})"
+        out.append({
+            "dest": dest, "latest": latest, "sort": price, "price": price,
+            "lowest": lowest, "diff": diff, "change": change, "level": level.strip(),
+            "is_low": price <= lowest,
+        })
+    out.sort(key=lambda r: r["sort"])
+    return out
+
+
 def build_report(cfg, history, now):
     cur = cfg["currency"]
     group = cfg.get("group_size", 1)
@@ -162,35 +196,17 @@ def build_report(cfg, history, now):
         "| Destination | Now (pp) | Change | Lowest seen | Group total | Google says | Airlines | Stops | Time |",
         "|---|---:|---:|---:|---:|---|---|---:|---:|",
     ]
-
-    rows = []
-    for dest in cfg["destinations"]:
-        h = history_for(history, dest["code"], cfg)
-        if not h:
-            rows.append((float("inf"), f"| {dest['name']} | no data yet | | | | | | | |"))
+    for r in summarize(cfg, history):
+        d, l = r["dest"], r["latest"]
+        if not l:
+            lines.append(f"| {d['name']} | no data yet | | | | | | | |")
             continue
-        latest = h[-1]
-        price = float(latest["price"])
-        lowest = min(float(r["price"]) for r in h)
-        if len(h) > 1:
-            prev = float(h[-2]["price"])
-            diff = price - prev
-            arrow = "🔻" if diff < 0 else ("🔺" if diff > 0 else "–")
-            change = f"{arrow} {int(abs(diff)):,}" if diff else "–"
-        else:
-            change = "new"
-        level = latest.get("price_level") or ""
-        if latest.get("typical_low") and latest.get("typical_high"):
-            level = f"{level} (usual {int(float(latest['typical_low'])):,}–{int(float(latest['typical_high'])):,})"
-        best = " ⭐" if price <= lowest else ""
-        rows.append((price, (
-            f"| {dest['name']} ({dest['code']}) | {money(cur, price)}{best} | {change} | "
-            f"{money(cur, lowest)} | {money(cur, price * group)} | {level} | "
-            f"{latest['airlines']} | {latest['stops']} | {hours(latest['duration_min'])} |"
-        )))
-
-    rows.sort(key=lambda r: r[0])           # cheapest first
-    lines += [r[1] for r in rows]
+        star = " ⭐" if r["is_low"] else ""
+        lines.append(
+            f"| {d['name']} ({d['code']}) | {money(cur, r['price'])}{star} | {r['change']} | "
+            f"{money(cur, r['lowest'])} | {money(cur, r['price'] * group)} | {r['level']} | "
+            f"{l['airlines']} | {l['stops']} | {hours(l['duration_min'])} |"
+        )
     lines += [
         "",
         "⭐ = at or below the lowest price seen so far.",
@@ -202,6 +218,67 @@ def build_report(cfg, history, now):
         "",
     ]
     return "\n".join(lines)
+
+
+def build_email(cfg, history, drops, now):
+    """Return (subject, plain_text, html) for the daily email."""
+    cur = cfg["currency"]
+    group = cfg.get("group_size", 1)
+    summary = [r for r in summarize(cfg, history) if r["latest"]]
+    cheapest = summary[0] if summary else None
+
+    if drops:
+        names = ", ".join(row["name"].split(",")[0] for row, _, _ in drops)
+        subject = f"✈️ Price drop: {names}"
+    elif cheapest:
+        subject = (f"✈️ Flights {cfg['depart_date']}: cheapest {cheapest['dest']['name'].split(',')[0]} "
+                   f"{money(cur, cheapest['price'])}")
+    else:
+        subject = "✈️ Flight tracker: no prices today"
+
+    intro = (f"Return flights from {cfg['origin_name']}, {cfg['depart_date']} → {cfg['return_date']}, "
+             f"economy, per person (group total for {group}).")
+    text = [intro, ""]
+    if drops:
+        text.append("PRICE DROPS:")
+        for row, prev, lowest in drops:
+            tag = " (new low)" if float(row["price"]) < lowest else ""
+            text.append(f"  {row['name']}: {money(cur, row['price'])}, was {money(cur, prev)}{tag}")
+        text.append("")
+    for r in summary:
+        star = " *lowest so far*" if r["is_low"] else ""
+        text.append(f"{r['dest']['name']}: {money(cur, r['price'])} pp ({r['change']}), "
+                    f"group {money(cur, r['price'] * group)}, {r['latest']['airlines']}{star}")
+    text += ["", "Prices can change before you book. Always confirm on the airline or booking site."]
+
+    td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:{}"'
+    rows_html = []
+    for r in summary:
+        bg = ' style="background:#eaf7ea"' if r["is_low"] else ""
+        rows_html.append(
+            f"<tr{bg}><td {td.format('left')}><b>{escape(r['dest']['name'])}</b><br>"
+            f"<small>{escape(r['latest']['airlines'])} · {r['latest']['stops']} stop(s) · "
+            f"{hours(r['latest']['duration_min'])}</small></td>"
+            f"<td {td.format('right')}><b>{money(cur, r['price'])}</b>{' ⭐' if r['is_low'] else ''}<br>"
+            f"<small>{r['change']}</small></td>"
+            f"<td {td.format('right')}>{money(cur, r['price'] * group)}<br>"
+            f"<small>low {money(cur, r['lowest'])}</small></td></tr>"
+        )
+    drops_html = ""
+    if drops:
+        items = "".join(
+            f"<li><b>{escape(row['name'])}</b>: {money(cur, row['price'])}, was {money(cur, prev)}"
+            f"{' (new low)' if float(row['price']) < lowest else ''}</li>"
+            for row, prev, lowest in drops)
+        drops_html = f'<h3 style="color:#1a7f37">🔻 Price drops</h3><ul>{items}</ul>'
+    html = f"""<div style="font-family:Arial,sans-serif;max-width:600px">
+<h2>✈️ Flight prices</h2><p>{escape(intro)}</p>{drops_html}
+<table style="border-collapse:collapse;width:100%;font-size:14px">
+<tr><th {td.format('left')}>Destination</th><th {td.format('right')}>Per person</th>
+<th {td.format('right')}>Group of {group}</th></tr>{''.join(rows_html)}</table>
+<p style="color:#666;font-size:12px">⭐ = lowest seen so far. Checked {now:%Y-%m-%d %H:%M} UTC.
+Prices can change before you book, so always confirm on the airline or booking site.</p></div>"""
+    return subject, "\n".join(text), html
 
 
 def find_drops(cfg, history, new_rows):
@@ -232,6 +309,30 @@ def send_telegram(text):
         print(f"Telegram alert failed: {exc}", file=sys.stderr)
 
 
+def send_email(subject, text, html):
+    """Send via Gmail (or any SMTP server). Needs EMAIL_USER and EMAIL_APP_PASSWORD."""
+    user = os.environ.get("EMAIL_USER")
+    password = os.environ.get("EMAIL_APP_PASSWORD")
+    if not user or not password:
+        print("Email not sent: EMAIL_USER / EMAIL_APP_PASSWORD not set.")
+        return
+    to = os.environ.get("EMAIL_TO") or user
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"Flight Tracker <{user}>"
+    msg["To"] = to
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    try:
+        with smtplib.SMTP_SSL(host, 465, timeout=30) as smtp:
+            smtp.login(user, password.replace(" ", ""))
+            smtp.send_message(msg)
+        print(f"Email sent to {to}")
+    except Exception as exc:  # an alert failing should never break tracking
+        print(f"Email failed: {exc}", file=sys.stderr)
+
+
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
@@ -239,6 +340,8 @@ def send_telegram(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--demo", action="store_true", help="use fake prices (no API key needed)")
+    parser.add_argument("--preview-email", metavar="FILE",
+                        help="write the email as HTML to FILE instead of sending it")
     args = parser.parse_args()
 
     cfg = json.loads(CONFIG_PATH.read_text())
@@ -273,7 +376,8 @@ def main():
 
     drops = find_drops(cfg, history, new_rows)
     append_rows(new_rows)
-    REPORT_PATH.write_text(build_report(cfg, history + new_rows, now))
+    all_rows = history + new_rows
+    REPORT_PATH.write_text(build_report(cfg, all_rows, now))
 
     if drops:
         cur = cfg["currency"]
@@ -284,6 +388,16 @@ def main():
         msg.append(f"{cfg['origin_name']} {cfg['depart_date']} → {cfg['return_date']}")
         print("\n".join(msg))
         send_telegram("\n".join(msg))
+
+    # email_mode: "daily" = every run, "drops" = only when a price drops, "off" = never
+    mode = cfg.get("email_mode", "daily")
+    if new_rows and (mode == "daily" or (mode == "drops" and drops)):
+        subject, text, html = build_email(cfg, all_rows, drops, now)
+        if args.preview_email:
+            Path(args.preview_email).write_text(html)
+            print(f"Email preview written to {args.preview_email}  |  Subject: {subject}")
+        else:
+            send_email(subject, text, html)
 
     for f in failures:
         print(f"WARNING {f}", file=sys.stderr)
