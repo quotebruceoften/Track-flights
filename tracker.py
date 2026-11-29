@@ -289,6 +289,14 @@ def summarize(cfg, history):
     return out
 
 
+def google_flights_url(cfg, dest):
+    """Link that opens Google Flights on the same route and dates."""
+    to = " or ".join(dest["code"].split(","))
+    q = f"Flights to {to} from {cfg['origin']} on {cfg['depart_date']} through {cfg['return_date']}"
+    return ("https://www.google.com/travel/flights?" +
+            urllib.parse.urlencode({"q": q, "curr": "NAD", "hl": "en", "gl": "NA"}))
+
+
 def times(row):
     dep, arr = row.get("depart_time"), row.get("arrive_time")
     if not dep:
@@ -332,18 +340,19 @@ def build_report(cfg, history, now):
     for r in summarize(cfg, history):
         d, l = r["dest"], r["latest"]
         if not l:
-            lines.append(f"| {d['name']} | no matching flights yet | | | | | | | | |")
+            lines.append(f"| [{d['name']}]({google_flights_url(cfg, d)}) | no matching flights yet | | | | | | | | |")
             continue
         star = " ⭐" if r["is_low"] else ""
         lines.append(
-            f"| {d['name']} ({d['code']}) | {money(cur, r['price'])}{star} | {r['change']} | "
+            f"| [{d['name']}]({google_flights_url(cfg, d)}) | {money(cur, r['price'])}{star} | {r['change']} | "
             f"{money(cur, r['lowest'])} | {money(cur, r['price'] * group)} | {times(l)} | "
             f"{l['stops']}: {l.get('layovers') or '–'} | {hours(l['duration_min'])} | "
             f"{l['airlines']} | {r['level']} |"
         )
     lines += [
         "",
-        "⭐ = at or below the lowest price seen so far. Times are the outbound flight (local time).",
+        "⭐ = at or below the lowest price seen so far. Times are the outbound flight (local time). "
+        "Tap a destination to open it in Google Flights.",
         "",
         "Only flights matching your preferences count: " + pref_summary(cfg) + ".",
         "",
@@ -386,7 +395,8 @@ def build_email(cfg, history, drops, now):
         text.append(f"{r['dest']['name']}: {money(cur, r['price'])} pp ({r['change']}), "
                     f"group {money(cur, r['price'] * group)}, {r['latest']['airlines']}{star}\n"
                     f"    {times(r['latest'])}, {r['latest']['stops']} stop(s): "
-                    f"{r['latest'].get('layovers') or '–'}, {hours(r['latest']['duration_min'])} total")
+                    f"{r['latest'].get('layovers') or '–'}, {hours(r['latest']['duration_min'])} total\n"
+                    f"    Check: {google_flights_url(cfg, r['dest'])}")
     text += ["", "Prices can change before you book. Always confirm on the airline or booking site."]
 
     td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:{}"'
@@ -394,7 +404,8 @@ def build_email(cfg, history, drops, now):
     for r in summary:
         bg = ' style="background:#eaf7ea"' if r["is_low"] else ""
         rows_html.append(
-            f"<tr{bg}><td {td.format('left')}><b>{escape(r['dest']['name'])}</b><br>"
+            f"<tr{bg}><td {td.format('left')}><b>{escape(r['dest']['name'])}</b> "
+            f"<a href=\"{escape(google_flights_url(cfg, r['dest']))}\" style=\"font-size:12px\">Check on Google Flights →</a><br>"
             f"<small>{escape(r['latest']['airlines'])}<br>"
             f"🛫 {escape(times(r['latest']))} · {hours(r['latest']['duration_min'])}<br>"
             f"{r['latest']['stops']} stop(s): {escape(r['latest'].get('layovers') or '–')}</small></td>"
