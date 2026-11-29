@@ -6,3 +6,10 @@ checked_at,destination,name,depart_date,return_date,currency,price,airlines,stop
 2026-11-29T08:18:44Z,HKT,"Phuket, Thailand",2027-01-05,2027-01-15,ZAR,22210,China Southern / Ethiopian,2,1585,18500,22500,typical
 2026-11-29T08:18:44Z,SGN,"Ho Chi Minh City, Vietnam",2027-01-05,2027-01-15,ZAR,30131,Airlink / Emirates,2,1490,21500,27500,high
 2026-11-29T08:18:44Z,TNR,"Antananarivo, Madagascar",2027-01-05,2027-01-15,ZAR,16999,Ethiopian,1,1340,14500,21000,typical
+2026-11-29T08:24:54Z,CMB,"Colombo, Sri Lanka",2027-01-05,2027-01-15,ZAR,19804,Ethiopian / SriLankan,2,2100,17000,21000,typical
+2026-11-29T08:24:54Z,ZNZ,"Zanzibar, Tanzania",2027-01-05,2027-01-15,ZAR,13427,Ethiopian,2,705,12500,19000,typical
+2026-11-29T08:24:54Z,MLE,"Malé, Maldives",2027-01-05,2027-01-15,ZAR,27870,Etihad / South African,2,2135,22000,27000,high
+2026-11-29T08:24:54Z,SEZ,"Mahé, Seychelles",2027-01-05,2027-01-15,ZAR,15779,Kenya Airways / South African,2,1910,16500,19000,low
+2026-11-29T08:24:54Z,HKT,"Phuket, Thailand",2027-01-05,2027-01-15,ZAR,22210,China Southern / Ethiopian,2,1585,18500,22500,typical
+2026-11-29T08:24:54Z,"HAN,SGN",Vietnam (Hanoi / Ho Chi Minh City),2027-01-05,2027-01-15,ZAR,23917,Kenya Airways / South African / Vietnam Airlines (to HAN),3,2565,,,
+2026-11-29T08:24:54Z,TNR,"Antananarivo, Madagascar",2027-01-05,2027-01-15,ZAR,16999,Ethiopian,1,1340,14500,21000,typical
