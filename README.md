@@ -56,7 +56,8 @@ Edit `config.json`:
 - `group_size`: how many people the group total is worked out for.
 - `alert_drop_percent`: how big a drop triggers an alert.
 - `email_mode`: `daily` (default), `drops` or `off`.
-- `currency`: `NAD` by default; `ZAR` gives the same numbers.
+- `currency`: what Google Flights is asked for. Google doesn't support NAD, so it uses `ZAR` (same value, 1:1).
+- `display_currency`: the label shown in the report and emails (`N$`).
 
 ## Run it on your own computer
 

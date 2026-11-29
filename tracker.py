@@ -193,7 +193,7 @@ def summarize(cfg, history):
 
 
 def build_report(cfg, history, now):
-    cur = cfg["currency"]
+    cur = cfg.get("display_currency", cfg["currency"])
     group = cfg.get("group_size", 1)
     lines = [
         f"# Flight prices from {cfg['origin_name']} ({cfg['origin']})",
@@ -232,7 +232,7 @@ def build_report(cfg, history, now):
 
 def build_email(cfg, history, drops, now):
     """Return (subject, plain_text, html) for the daily email."""
-    cur = cfg["currency"]
+    cur = cfg.get("display_currency", cfg["currency"])
     group = cfg.get("group_size", 1)
     summary = [r for r in summarize(cfg, history) if r["latest"]]
     cheapest = summary[0] if summary else None
@@ -382,7 +382,7 @@ def main():
             **result,
         }
         new_rows.append(row)
-        print(f"{dest['code']}: {money(cfg['currency'], row['price'])}  {row['airlines']}")
+        print(f"{dest['code']}: {money(cfg.get('display_currency', cfg['currency']), row['price'])}  {row['airlines']}")
 
     drops = find_drops(cfg, history, new_rows)
     append_rows(new_rows)
@@ -390,7 +390,7 @@ def main():
     REPORT_PATH.write_text(build_report(cfg, all_rows, now))
 
     if drops:
-        cur = cfg["currency"]
+        cur = cfg.get("display_currency", cfg["currency"])
         msg = ["✈️ Flight price drop!"]
         for row, prev, lowest in drops:
             tag = " (new low)" if float(row["price"]) < lowest else ""
