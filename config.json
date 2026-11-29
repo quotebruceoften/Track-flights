@@ -1,0 +1,18 @@
+{
+  "origin": "WDH",
+  "origin_name": "Windhoek",
+  "depart_date": "2027-01-05",
+  "return_date": "2027-01-15",
+  "currency": "NAD",
+  "group_size": 6,
+  "alert_drop_percent": 5,
+  "destinations": [
+    {"code": "CMB", "name": "Colombo, Sri Lanka"},
+    {"code": "ZNZ", "name": "Zanzibar, Tanzania"},
+    {"code": "MLE", "name": "Malé, Maldives"},
+    {"code": "SEZ", "name": "Mahé, Seychelles"},
+    {"code": "HKT", "name": "Phuket, Thailand"},
+    {"code": "SGN", "name": "Ho Chi Minh City, Vietnam"},
+    {"code": "TNR", "name": "Antananarivo, Madagascar"}
+  ]
+}
