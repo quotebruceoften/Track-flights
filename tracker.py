@@ -21,6 +21,7 @@ import os
 import random
 import smtplib
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -60,8 +61,17 @@ def fetch_serpapi(cfg, dest, api_key):
         "api_key": api_key,
     }
     url = "https://serpapi.com/search.json?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=60) as resp:
-        data = json.load(resp)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        # SerpApi explains the problem in a JSON body; show it instead of just "400"
+        body = exc.read().decode("utf-8", "replace")
+        try:
+            body = json.loads(body).get("error", body)
+        except ValueError:
+            pass
+        raise RuntimeError(f"SerpApi {exc.code}: {body[:300]}") from None
 
     if "error" in data:
         raise RuntimeError(data["error"])
