@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 4 * * *"   # every day, about 06:17 Windhoek time
   workflow_dispatch:        # lets you run it from the Actions tab or your phone
+    inputs:
+      explain:
+        description: "Explain mode: destinations to inspect, e.g. ZNZ;SEZ or all (leave empty for a normal run)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -26,9 +31,12 @@ jobs:
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
-        run: python tracker.py
+          EXPLAIN: ${{ inputs.explain }}
+        run: |
+          if [ -n "$EXPLAIN" ]; then python tracker.py --explain "$EXPLAIN"; else python tracker.py; fi
 
       - name: Save results
+        if: ${{ !inputs.explain }}
         run: |
           git config user.name "flight-tracker-bot"
           git config user.email "actions@users.noreply.github.com"

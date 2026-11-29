@@ -80,32 +80,36 @@ def describe_option(option):
     }
 
 
-def passes(pref, info):
-    """True if a flight option fits the preferences in config.json."""
+def rejection(pref, info):
+    """Why a flight option doesn't fit the preferences, or None if it does."""
     if info["stops"] > pref.get("max_stops", 9):
-        return False
+        return f"{info['stops']} stops"
     if info["depart_time"]:
         h, m = map(int, clock(info["depart_time"]).split(":"))
         mins = h * 60 + m
         lo = pref.get("earliest_departure")
         hi = pref.get("latest_departure")
         if lo and mins < int(lo[:2]) * 60 + int(lo[3:5]):
-            return False
+            return f"departs {clock(info['depart_time'])} (too early)"
         if hi and mins > int(hi[:2]) * 60 + int(hi[3:5]):
-            return False
+            return f"departs {clock(info['depart_time'])} (too late)"
     if info["lay_minutes"]:
         if min(info["lay_minutes"]) < pref.get("min_layover_minutes", 0):
-            return False
+            return f"layover only {hours(min(info['lay_minutes']))}"
         if max(info["lay_minutes"]) > pref.get("max_layover_minutes", 10**6):
-            return False
+            return f"layover {hours(max(info['lay_minutes']))}"
     if pref.get("avoid_overnight_layovers") and info["overnight"]:
-        return False
+        return "overnight layover"
     if pref.get("max_total_hours") and info["duration"] > pref["max_total_hours"] * 60:
-        return False
-    return True
+        return f"takes {hours(info['duration'])}"
+    return None
 
 
-def fetch_serpapi(cfg, dest, api_key):
+def passes(pref, info):
+    return rejection(pref, info) is None
+
+
+def fetch_serpapi(cfg, dest, api_key, explain=False):
     """Return the cheapest round-trip option that fits the preferences, or None."""
     pref = cfg.get("preferences", {})
     params = {
@@ -122,16 +126,19 @@ def fetch_serpapi(cfg, dest, api_key):
         "api_key": api_key,
     }
     # Let Google filter first, so the cheapest *matching* flights come back.
-    if "max_stops" in pref:
+    # (In explain mode, skip this so we can see what the filters throw away.)
+    if explain:
+        pass
+    elif "max_stops" in pref:
         params["stops"] = {0: 1, 1: 2, 2: 3}.get(pref["max_stops"], 0)   # SerpApi codes
-    if pref.get("earliest_departure") or pref.get("latest_departure"):
+    if not explain and (pref.get("earliest_departure") or pref.get("latest_departure")):
         lo = hhmm_to_hour(pref.get("earliest_departure", "00:00"))
         hi = hhmm_to_hour(pref.get("latest_departure", "23:59"))
         params["outbound_times"] = f"{lo},{hi}"
-    if pref.get("min_layover_minutes") or pref.get("max_layover_minutes"):
+    if not explain and (pref.get("min_layover_minutes") or pref.get("max_layover_minutes")):
         params["layover_duration"] = (f"{pref.get('min_layover_minutes', 0)},"
                                       f"{pref.get('max_layover_minutes', 1440)}")
-    if pref.get("max_total_hours"):
+    if not explain and pref.get("max_total_hours"):
         params["max_duration"] = int(pref["max_total_hours"] * 60)
 
     url = "https://serpapi.com/search.json?" + urllib.parse.urlencode(params)
@@ -155,6 +162,17 @@ def fetch_serpapi(cfg, dest, api_key):
 
     options = (data.get("best_flights") or []) + (data.get("other_flights") or [])
     options = [o for o in options if isinstance(o.get("price"), (int, float))]
+    if explain:
+        cur = cfg.get("display_currency", cfg["currency"])
+        print(f"\n=== {dest['name']} ({dest['code']}): {len(options)} options, no filters ===")
+        for o in sorted(options, key=lambda o: o["price"]):
+            info = describe_option(o)
+            why = rejection(pref, info)
+            airlines = " / ".join(sorted({l.get("airline", "?") for l in info["legs"]}))
+            print(f"{'REJECT ' + why if why else 'OK':<32} {money(cur, o['price']):>11}  "
+                  f"{times(info)}  {hours(info['duration'])}  {info['layovers']}  [{airlines}]")
+        return None
+
     # Double-check every option ourselves in case Google's filters were loose.
     matching = [(o, info) for o in options if passes(pref, info := describe_option(o))]
     if not matching:
@@ -479,6 +497,9 @@ def send_email(subject, text, html):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--demo", action="store_true", help="use fake prices (no API key needed)")
+    parser.add_argument("--explain", metavar="CODES",
+                        help="list all flights for these destinations (e.g. ZNZ,SEZ or 'all') "
+                             "and say why each one passes or fails your preferences; saves nothing")
     parser.add_argument("--preview-email", metavar="FILE",
                         help="write the email as HTML to FILE instead of sending it")
     args = parser.parse_args()
@@ -487,6 +508,16 @@ def main():
     api_key = os.environ.get("SERPAPI_KEY")
     if not args.demo and not api_key:
         sys.exit("Set SERPAPI_KEY (free at serpapi.com) or run with --demo.")
+
+    if args.explain:
+        wanted = None if args.explain == "all" else set(args.explain.replace(",", ";").split(";"))
+        for dest in cfg["destinations"]:
+            if wanted is None or dest["code"] in wanted or any(w in dest["code"].split(",") for w in wanted):
+                try:
+                    fetch_serpapi(cfg, dest, api_key, explain=True)
+                except Exception as exc:
+                    print(f"{dest['code']}: {exc}")
+        return
 
     now = datetime.now(timezone.utc)
     history = load_history()
