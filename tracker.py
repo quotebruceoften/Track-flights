@@ -481,6 +481,7 @@ def send_email(subject, text, html):
     # Gmail occasionally drops a connection, so try a few times and both ports.
     for attempt in range(1, 4):
         for port in (465, 587):
+            step = "connect"
             try:
                 if port == 465:
                     smtp = smtplib.SMTP_SSL(host, 465, timeout=30)
@@ -488,7 +489,9 @@ def send_email(subject, text, html):
                     smtp = smtplib.SMTP(host, 587, timeout=30)
                     smtp.starttls()
                 with smtp:
+                    step = "login"
                     smtp.login(user, password)
+                    step = "send"
                     smtp.send_message(msg)
                 print(f"Email sent to {to}")
                 return True
@@ -497,7 +500,7 @@ def send_email(subject, text, html):
                       f"EMAIL_APP_PASSWORD (must be an app password). {exc}", file=sys.stderr)
                 return False
             except Exception as exc:
-                errors.append(f"try {attempt} port {port}: {exc}")
+                errors.append(f"try {attempt} port {port} at {step}: {type(exc).__name__} {exc}")
         time.sleep(10 * attempt)
     print("Email failed after retries: " + " | ".join(errors), file=sys.stderr)
     return False
@@ -513,6 +516,8 @@ def main():
     parser.add_argument("--explain", metavar="CODES",
                         help="list all flights for these destinations (e.g. ZNZ,SEZ or 'all') "
                              "and say why each one passes or fails your preferences; saves nothing")
+    parser.add_argument("--email-only", action="store_true",
+                        help="resend the email from the saved prices without searching again")
     parser.add_argument("--preview-email", metavar="FILE",
                         help="write the email as HTML to FILE instead of sending it")
     args = parser.parse_args()
@@ -521,6 +526,23 @@ def main():
     api_key = os.environ.get("SERPAPI_KEY")
     if not args.demo and not api_key:
         sys.exit("Set SERPAPI_KEY (free at serpapi.com) or run with --demo.")
+
+    if args.email_only:
+        history = load_history()
+        last = max((r["checked_at"] for r in history), default=None)
+        if not last:
+            sys.exit("No saved prices yet.")
+        latest = [r for r in history if r["checked_at"] == last]
+        earlier = [r for r in history if r["checked_at"] < last]
+        drops = find_drops(cfg, earlier, latest)
+        when = datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        subject, text, html = build_email(cfg, history, drops, when)
+        if args.preview_email:
+            Path(args.preview_email).write_text(html)
+            print(f"Preview written: {subject}")
+        elif not send_email(subject, text, html):
+            sys.exit(1)
+        return
 
     if args.explain:
         wanted = None if args.explain == "all" else set(args.explain.replace(",", ";").split(";"))

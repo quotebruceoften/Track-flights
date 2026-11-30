@@ -13,6 +13,10 @@ on:
         description: "Explain mode: destinations to inspect, e.g. ZNZ;SEZ or all (leave empty for a normal run)"
         required: false
         default: ""
+      email_only:
+        description: "Just resend the latest email (no new price search)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,11 +41,13 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           EXPLAIN: ${{ inputs.explain }}
           ONCE_PER_DAY: ${{ github.event_name == 'schedule' }}
+          EMAIL_ONLY: ${{ inputs.email_only }}
         run: |
-          if [ -n "$EXPLAIN" ]; then python tracker.py --explain "$EXPLAIN"; else python tracker.py; fi
+          if [ "$EMAIL_ONLY" = "true" ]; then python tracker.py --email-only
+          elif [ -n "$EXPLAIN" ]; then python tracker.py --explain "$EXPLAIN"; else python tracker.py; fi
 
       - name: Save results
-        if: ${{ !inputs.explain }}
+        if: ${{ !inputs.explain && !inputs.email_only }}
         run: |
           git config user.name "flight-tracker-bot"
           git config user.email "actions@users.noreply.github.com"
