@@ -524,7 +524,7 @@ def main():
 
     cfg = json.loads(CONFIG_PATH.read_text())
     api_key = os.environ.get("SERPAPI_KEY")
-    if not args.demo and not api_key:
+    if not args.demo and not api_key and not args.email_only:
         sys.exit("Set SERPAPI_KEY (free at serpapi.com) or run with --demo.")
 
     if args.email_only:
