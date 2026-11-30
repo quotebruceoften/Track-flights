@@ -6,8 +6,30 @@
   "currency": "ZAR",
   "display_currency": "N$",
   "group_size": 6,
-  "alert_drop_percent": 5,
   "email_mode": "daily",
+  "alert_drop_percent": 5,
+  "monthly_search_budget": 240,
+  "target_prices": {
+    "CMB": 20000,
+    "ZNZ": 15000,
+    "MLE": 25000,
+    "SEZ": 28000,
+    "HKT": 20000,
+    "HAN,SGN": 24000,
+    "TNR": 20000
+  },
+  "flexible_dates": {
+    "destinations": [
+      "CMB"
+    ],
+    "depart_dates": [
+      "2027-01-03",
+      "2027-01-04",
+      "2027-01-06",
+      "2027-01-07"
+    ],
+    "trip_nights": 10
+  },
   "preferences": {
     "max_stops": 2,
     "earliest_departure": "06:00",

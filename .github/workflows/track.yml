@@ -47,10 +47,10 @@ jobs:
           elif [ -n "$EXPLAIN" ]; then python tracker.py --explain "$EXPLAIN"; else python tracker.py; fi
 
       - name: Save results
-        if: ${{ !inputs.explain && !inputs.email_only }}
+        if: ${{ !inputs.email_only }}
         run: |
           git config user.name "flight-tracker-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/prices.csv REPORT.md
+          git add data/ REPORT.md
           git diff --cached --quiet || git commit -m "Prices for $(date -u +%F)"
           git push

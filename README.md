@@ -47,6 +47,13 @@ To get emails only when a price drops, set `"email_mode": "drops"` in `config.js
 2. Send your new bot any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the `chat.id` number.
 3. Add two more repo secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 
+## Advice, target prices, other dates
+
+- **Advice:** each destination gets a tip based on Google's price history for the route: ✅ lowest in 60 days, 📈 rising (book soon), 📉 falling (could wait), or ➖ stable. In the last 3 weeks before departure it switches to ⏰ book soon.
+- **Target prices:** set `target_prices` in `config.json` (per person, N$). When a fare hits a target, the email subject starts with 🎯. This works even with `email_mode: "drops"`.
+- **Other dates:** `flexible_dates` checks extra departure dates (same trip length) for chosen destinations, shown in their own table. These use only *spare* searches: the daily checks are reserved first, and the rest is spread evenly through the month (about 1 extra date a day in December, all of them daily in January). Usage is logged in `data/usage.json`; set `monthly_search_budget` below 250 to keep a safety margin.
+- **Countdown and auto-stop:** emails show days to go, and tracking stops by itself on the departure date.
+
 ## Flight preferences
 
 Only flights that fit `preferences` in `config.json` are counted. The tracker reports the cheapest flight that matches them, not just the cheapest overall.
