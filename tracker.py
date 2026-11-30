@@ -515,6 +515,14 @@ def main():
 
     now = datetime.now(timezone.utc)
     history = load_history()
+
+    # Scheduled runs fire at several times as a backup (GitHub sometimes skips
+    # one). Only the first successful run of the day actually checks prices.
+    if os.environ.get("ONCE_PER_DAY") == "true" and not args.demo:
+        today = now.strftime("%Y-%m-%d")
+        if any(r.get("checked_at", "").startswith(today) for r in history):
+            print(f"Already checked prices today ({today}); skipping this backup run.")
+            return
     new_rows, failures = [], []
 
     for dest in cfg["destinations"]:

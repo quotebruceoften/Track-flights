@@ -2,7 +2,11 @@ name: Track flight prices
 
 on:
   schedule:
-    - cron: "17 4 * * *"   # every day, about 06:17 Windhoek time
+    # GitHub sometimes skips scheduled runs, so there are backups.
+    # Only the first one that runs each day checks prices and emails you.
+    - cron: "17 4 * * *"    # ~06:17 Windhoek time
+    - cron: "43 5 * * *"    # ~07:43 backup
+    - cron: "11 8 * * *"    # ~10:11 backup
   workflow_dispatch:        # lets you run it from the Actions tab or your phone
     inputs:
       explain:
@@ -32,6 +36,7 @@ jobs:
           EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           EXPLAIN: ${{ inputs.explain }}
+          ONCE_PER_DAY: ${{ github.event_name == 'schedule' }}
         run: |
           if [ -n "$EXPLAIN" ]; then python tracker.py --explain "$EXPLAIN"; else python tracker.py; fi
 

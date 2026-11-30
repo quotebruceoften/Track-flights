@@ -16,7 +16,7 @@ Tracks return flight prices from **Windhoek (WDH)** to the January 2027 destinat
 
 ## How it works
 
-- A GitHub Action runs `tracker.py` every morning (~06:17 Namibian time).
+- A GitHub Action runs `tracker.py` every morning (~06:17 Namibian time, with backup times at ~07:43 and ~10:11 in case GitHub skips a run; only one check happens per day).
 - It asks Google Flights (through [SerpApi](https://serpapi.com)) for the cheapest economy return on your dates.
 - Each price is saved to `data/prices.csv`, and `REPORT.md` is rewritten with today's price, the change since the last check, the lowest seen so far, and whether Google thinks the price is low, typical or high.
 - It emails you a summary every morning, cheapest first. The subject line says **Price drop** when a fare falls 5% or more or hits a new low.
