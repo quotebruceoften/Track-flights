@@ -21,6 +21,7 @@ import os
 import random
 import smtplib
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -475,13 +476,31 @@ def send_email(subject, text, html):
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
-    try:
-        with smtplib.SMTP_SSL(host, 465, timeout=30) as smtp:
-            smtp.login(user, password.replace(" ", ""))
-            smtp.send_message(msg)
-        print(f"Email sent to {to}")
-    except Exception as exc:  # an alert failing should never break tracking
-        print(f"Email failed: {exc}", file=sys.stderr)
+    password = password.replace(" ", "")
+    errors = []
+    # Gmail occasionally drops a connection, so try a few times and both ports.
+    for attempt in range(1, 4):
+        for port in (465, 587):
+            try:
+                if port == 465:
+                    smtp = smtplib.SMTP_SSL(host, 465, timeout=30)
+                else:
+                    smtp = smtplib.SMTP(host, 587, timeout=30)
+                    smtp.starttls()
+                with smtp:
+                    smtp.login(user, password)
+                    smtp.send_message(msg)
+                print(f"Email sent to {to}")
+                return True
+            except smtplib.SMTPAuthenticationError as exc:
+                print(f"Email failed: Gmail rejected the login. Check EMAIL_USER and "
+                      f"EMAIL_APP_PASSWORD (must be an app password). {exc}", file=sys.stderr)
+                return False
+            except Exception as exc:
+                errors.append(f"try {attempt} port {port}: {exc}")
+        time.sleep(10 * attempt)
+    print("Email failed after retries: " + " | ".join(errors), file=sys.stderr)
+    return False
 
 
 # --------------------------------------------------------------------------- #
