@@ -49,7 +49,7 @@ To get emails only when a price drops, set `"email_mode": "drops"` in `config.js
 
 ## Advice, target prices, other dates
 
-- **Advice:** each destination gets a tip based on Google's price history for the route: ✅ lowest in 60 days, 📈 rising (book soon), 📉 falling (could wait), or ➖ stable. In the last 3 weeks before departure it switches to ⏰ book soon.
+- **Advice:** each destination gets a tip: ✅ good time to book, 📈 rising (book soon), 📉 falling (could wait), ➖ steady, or ⚠️ pricey. It uses Google's low/typical/high rating for the route, plus the tracker's own price history (it compares with about a week ago, so it gets useful after a week). Google's 60-day price history is used too on the busier routes where it's published. In the last 3 weeks before departure it switches to ⏰ book soon.
 - **Target prices:** set `target_prices` in `config.json` (per person, N$). When a fare hits a target, the email subject starts with 🎯. This works even with `email_mode: "drops"`.
 - **Other dates:** `flexible_dates` checks extra departure dates (same trip length) for chosen destinations, shown in their own table. These use only *spare* searches: the daily checks are reserved first, and the rest is spread evenly through the month (about 1 extra date a day in December, all of them daily in January). Usage is logged in `data/usage.json`; set `monthly_search_budget` below 250 to keep a safety margin.
 - **Countdown and auto-stop:** emails show days to go, and tracking stops by itself on the departure date.

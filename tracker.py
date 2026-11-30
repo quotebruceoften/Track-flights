@@ -303,27 +303,68 @@ def flex_plan(cfg, history, today):
     return [(code, d, ret) for _, code, d, ret in candidates[:allowed]]
 
 
-def advice(row, days_left):
-    """('emoji', 'short advice') from Google's price history and the countdown."""
+def advice(row, days_left, own=()):
+    """('emoji', 'short advice') for one destination.
+
+    Uses, in order: the countdown, Google's price history for the route (only
+    published for busier routes), Google's low/typical/high rating, and the
+    tracker's own price history for these dates.
+    """
     try:
         price = float(row["price"])
     except (TypeError, ValueError, KeyError):
         return "", ""
-    trend = row.get("trend_14d_pct")
-    low = row.get("history_low")
-    span = row.get("history_days") or "60"
     if days_left is not None and days_left <= 21:
         return "⏰", f"{days_left} days to go: fares usually rise from here, book soon"
+
+    low = row.get("history_low")
+    trend = row.get("trend_14d_pct")
     if low not in ("", None) and price <= float(low) * 1.02:
-        return "✅", f"lowest in {span} days, good time to book"
+        return "✅", f"lowest in {row.get('history_days') or 60} days, good time to book"
     if trend not in ("", None):
         t = float(trend)
         if t >= 5:
             return "📈", f"rising, up {t:.0f}% in 2 weeks; consider booking soon"
         if t <= -5:
             return "📉", f"falling, down {abs(t):.0f}% in 2 weeks; could wait a bit"
-        return "➖", "stable over 2 weeks"
-    return "", ""
+
+    # The tracker's own history: compare with the price about a week ago.
+    own = [r for r in own if r.get("price")]
+    by_day = {}
+    for r in own:
+        by_day[r["checked_at"][:10]] = float(r["price"])     # last check of each day
+    days = sorted(by_day)
+    own_note = None
+    if len(days) >= 2:
+        latest_day = date.fromisoformat(days[-1])
+        older = [d for d in days if (latest_day - date.fromisoformat(d)).days >= 5]
+        if older:
+            base_day = older[-1]
+            pct = (price - by_day[base_day]) / by_day[base_day] * 100
+            span = (latest_day - date.fromisoformat(base_day)).days
+            if price <= min(by_day.values()) and len(days) >= 5:
+                own_note = ("✅", f"lowest since tracking began ({len(days)} days)")
+            elif pct >= 5:
+                own_note = ("📈", f"up {pct:.0f}% in {span} days; consider booking soon")
+            elif pct <= -5:
+                own_note = ("📉", f"down {abs(pct):.0f}% in {span} days; could wait a bit")
+            else:
+                own_note = ("➖", f"steady over {span} days")
+
+    level = (row.get("price_level") or "").lower()
+    usual_high = row.get("typical_high")
+    if usual_high not in ("", None) and price > float(usual_high) * 1.1:
+        # Google's rating is for the route's cheapest fare; ours is filtered.
+        return "💡", (f"cheaper fares exist (usually up to {money('N$', usual_high)}) "
+                      "but only outside your stop/layover rules")
+    if level == "low":
+        return "✅", "Google rates fares on this route low right now" + (
+            f"; {own_note[1]}" if own_note else "")
+    if own_note:
+        return own_note
+    if level == "high":
+        return "⚠️", "Google rates fares on this route high right now"
+    return "📊", "trend shows after about a week of checks"
 
 
 def target_hits(cfg, rows):
@@ -415,7 +456,7 @@ def summarize(cfg, history):
         if latest.get("typical_low") and latest.get("typical_high"):
             level = f"{level} (usual {int(float(latest['typical_low'])):,}–{int(float(latest['typical_high'])):,})"
         today = datetime.now(timezone.utc).date()
-        emoji, tip = advice(latest, days_to_go(cfg, today))
+        emoji, tip = advice(latest, days_to_go(cfg, today), h)
         target = (cfg.get("target_prices") or {}).get(dest["code"])
         out.append({
             "dest": dest, "latest": latest, "sort": price, "price": price,
