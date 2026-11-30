@@ -153,6 +153,8 @@ def fetch_serpapi(cfg, dest, api_key, explain=False, depart=None, ret=None):
     if explain:
         cur = cfg.get("display_currency", cfg["currency"])
         print(f"\n=== {dest['name']} ({dest['code']}): {len(options)} options ===")
+        pi = data.get("price_insights") or {}
+        print("price_insights fields:", {k: (v if not isinstance(v, list) else f"list[{len(v)}] {v[:2]}") for k, v in pi.items()})
         for o in sorted(options, key=lambda o: o["price"]):
             info = describe_option(o)
             why = rejection(pref, info)
