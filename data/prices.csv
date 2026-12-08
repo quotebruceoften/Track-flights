@@ -99,3 +99,9 @@ checked_at,destination,name,depart_date,return_date,currency,price,airlines,stop
 2026-12-07T15:25:39Z,"HAN,SGN",Vietnam (Hanoi / Ho Chi Minh City),2027-01-05,2027-01-15,ZAR,27056,Airlink / Qatar Airways (to HAN),2,1320,2027-01-05 09:20,2027-01-06 12:20,"JNB 2h35, DOH 3h00",6/8,,,,,,
 2026-12-07T15:25:39Z,TNR,"Antananarivo, Madagascar",2027-01-05,2027-01-15,ZAR,22031,Kenya Airways / South African,2,1230,2027-01-05 18:10,2027-01-06 15:40,"JNB 5h30, NBO 5h50",1/2,,,,15000,21000,typical
 2026-12-07T15:25:39Z,CMB,"Colombo, Sri Lanka",2027-01-06,2027-01-16,ZAR,24584,Ethiopian / SriLankan,2,1315,2027-01-06 14:30,2027-01-07 15:55,"ADD 2h35, BKK 1h25",6/10,,,,17000,21000,typical
+2026-12-08T15:31:34Z,CMB,"Colombo, Sri Lanka",2027-01-05,2027-01-15,ZAR,33347,Emirates / South African,2,1265,2027-01-05 18:10,2027-01-06 18:45,"JNB 2h20, DXB 4h40",4/8,,,,17000,21000,typical
+2026-12-08T15:31:34Z,MLE,"Malé, Maldives",2027-01-05,2027-01-15,ZAR,28933,Airlink / Qatar Airways,2,1205,2027-01-05 09:20,2027-01-06 08:25,"JNB 2h35, DOH 2h45",8/12,,,,22000,27000,high
+2026-12-08T15:31:34Z,SEZ,"Mahé, Seychelles",2027-01-05,2027-01-15,ZAR,36252,Airlink / Emirates,2,1325,2027-01-05 13:45,2027-01-06 13:50,"JNB 3h15, DXB 4h05",2/5,,,,17000,19500,high
+2026-12-08T15:31:34Z,HKT,"Phuket, Thailand",2027-01-05,2027-01-15,ZAR,31289,Ethiopian / THAI,2,1195,2027-01-05 14:30,2027-01-06 15:25,"ADD 2h35, BKK 1h25",5/6,,,,19000,22000,high
+2026-12-08T15:31:34Z,"HAN,SGN",Vietnam (Hanoi / Ho Chi Minh City),2027-01-05,2027-01-15,ZAR,27298,Airlink / Qatar Airways (to HAN),2,1320,2027-01-05 09:20,2027-01-06 12:20,"JNB 2h35, DOH 3h00",7/8,,,,,,
+2026-12-08T15:31:34Z,TNR,"Antananarivo, Madagascar",2027-01-05,2027-01-15,ZAR,22056,Kenya Airways / South African,2,1230,2027-01-05 18:10,2027-01-06 15:40,"JNB 5h30, NBO 5h50",1/2,,,,15000,21000,typical
