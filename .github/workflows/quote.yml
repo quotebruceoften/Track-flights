@@ -1,0 +1,36 @@
+name: Quote flights
+
+on:
+  workflow_dispatch:
+    inputs:
+      searches:
+        description: "Space-separated searches, e.g. WDH-HAN:2026-12-31>SGN-WDH:2027-01-11 HAN-PQC:2027-01-05"
+        required: true
+      adults:
+        description: "Passengers (1 = per-person price)"
+        default: "1"
+
+permissions:
+  contents: write
+
+jobs:
+  quote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Search
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          SEARCHES: ${{ inputs.searches }}
+          ADULTS: ${{ inputs.adults }}
+        run: python quote.py --adults "$ADULTS" $SEARCHES
+      - name: Save search count
+        run: |
+          git config user.name "flight-tracker-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/usage.json
+          git diff --cached --quiet || git commit -m "Search count after quote"
+          git pull --rebase -q && git push

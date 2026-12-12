@@ -94,3 +94,13 @@ SERPAPI_KEY=your_key python tracker.py   # real prices
 ```
 
 Only the Python standard library is used (Python 3.9+), so there's nothing to install.
+
+## One-off quotes
+
+**Actions → Quote flights → Run workflow** looks up any route without touching the daily tracker, for example:
+
+- `WDH-HAN:2026-12-31>SGN-WDH:2027-01-11` (into Hanoi, home from Ho Chi Minh City)
+- `WDH-CMB:2027-01-05/2027-01-15` (return trip)
+- `HAN-PQC:2027-01-05` (one-way)
+
+Results are in the run log. Each search uses one SerpApi search.
